@@ -3,12 +3,13 @@
 <head>
 <link rel="manifest" href="./manifest.webmanifest">
 <meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#0e0f1a">
 <meta name="mobile-web-app-capable" content="yes">
+<!-- capacitor -->
 <script>
   // Enregistre le service worker (uniquement sur un vrai serveur HTTP/HTTPS)
-  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  if ('serviceWorker' in navigator && location.protocol !== 'file:' && !window.Capacitor?.isNativePlatform?.()) {
     window.addEventListener('load', () => {
       navigator.serviceWorker.register('./sw.js')
         .catch(err => console.error('SW registration failed', err));
@@ -55,6 +56,9 @@ async function triggerInstall() {
       radial-gradient(900px 500px at 30% 90%, #402041 0%, transparent 60%),
       var(--bg);
   }
+  /* Zones réservées à l'encoche et aux barres système */
+  body{padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
+
   /* Header fusionné dans le panel */
   .header-stats{
     display:flex; align-items:center; gap:8px; 
@@ -308,24 +312,64 @@ async function triggerInstall() {
   footer{padding:8px 16px; color:var(--muted); font-size:11px; text-align:center}
   .kbd{padding:2px 6px; border-radius:6px; background: var(--card-2); border:1px solid rgba(255,255,255,.12)}
 
-  /* Bannière pause appel */
-  #callBanner{
+  /* Paramètres repliables */
+  .settings > summary{cursor:pointer; padding:8px 2px; list-style:none; user-select:none}
+  .settings > summary::-webkit-details-marker{display:none}
+  .settings > summary::after{content:'▾'; float:right; font-size:14px}
+  .settings[open] > summary::after{content:'▴'}
+  .settings-body{display:grid; gap:6px}
+
+  /* Téléphone en paysage : commandes à gauche, grille entière à droite */
+  @media (orientation:landscape) and (max-height:500px){
+    main{grid-template-columns:minmax(230px,34%) 1fr; gap:8px; padding:6px; align-items:start}
+    .header-stats{flex-wrap:wrap}
+    .pills-group{justify-content:flex-start}
+    .btn-action{padding:8px 2px}
+    .btn-action span{font-size:11px}
+    .chips{
+      height:calc(100vh - 14px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));
+      grid-template-rows:repeat(9, minmax(0,1fr)); gap:4px; padding:6px;
+    }
+    .chip{aspect-ratio:auto; font-size:13px}
+  }
+
+  /* Bannière de pause */
+  #pauseBanner{
     display:none; position:fixed; top:0; left:0; right:0; z-index:200;
     background: linear-gradient(90deg, #ffd166, #ffb347);
     color:#1a0a00; font-weight:800; font-size:15px;
-    padding:12px 16px; text-align:center;
+    padding:calc(10px + env(safe-area-inset-top,0px)) 12px 10px; gap:10px; align-items:center;
     box-shadow: 0 4px 20px rgba(255,180,0,.4);
     animation: slideDown .25s ease;
   }
-  #callBanner.show{display:block}
+  #pauseBanner.show{display:flex}
+  #pauseBanner span{flex:1}
+  #pauseBanner button{background:#1a0a00; color:#ffd166; box-shadow:none; padding:8px 14px}
   @keyframes slideDown{
     from{transform:translateY(-100%)}
     to{transform:translateY(0)}
   }
+
+  /* Boîte de dialogue */
+  dialog{
+    background:#1b1d33; color:var(--text); border:1px solid rgba(255,255,255,.15);
+    border-radius:16px; padding:18px; width:min(340px, calc(100vw - 32px)); line-height:1.4;
+  }
+  dialog::backdrop{background:rgba(0,0,0,.6)}
+  dialog p{margin:0 0 16px}
+  dialog .actions{display:flex; gap:8px; justify-content:flex-end}
 </style>
 </head>
 <body>
-<div id="callBanner">📞 Appel en cours — Tirage mis en pause</div>
+<div id="pauseBanner" role="alert"><span id="pauseText"></span><button id="btnResume">▶️ Reprendre</button></div>
+
+<dialog id="dialog">
+  <p id="dialogText"></p>
+  <div class="actions">
+    <button id="dialogCancel" class="neutral">Annuler</button>
+    <button id="dialogOk">OK</button>
+  </div>
+</dialog>
 
 <main>
   <!-- Panneau de contrôle -->
@@ -336,7 +380,7 @@ async function triggerInstall() {
       <div class="header-stats" aria-live="polite">
         <div class="logo-group">
           <div class="logo">90</div>
-          <div class="logo-title">Loto 1–90 <span class="logo-version">V4</span></div>
+          <div class="logo-title">Loto 1–90 <span class="logo-version">V5</span></div>
         </div>
         <div class="pills-group">
           <span class="pill">🎯 Tirés <strong id="countDrawn">0</strong>/90</span>
@@ -349,8 +393,10 @@ async function triggerInstall() {
         <div class="bar" id="progressBar"></div>
       </div>
 
-      <!-- Séparateur paramètres -->
-      <div class="settings-title">⚙️ Paramètres</div>
+      <!-- Paramètres (repliés sur téléphone) -->
+      <details class="settings" id="settings">
+      <summary class="settings-title">⚙️ Paramètres</summary>
+      <div class="settings-body">
 
       <!-- Vitesse : tout en une ligne -->
       <div class="setting-row inline">
@@ -387,6 +433,9 @@ async function triggerInstall() {
           </button>
         </div>
       </div>
+
+      </div>
+      </details>
 
       <!-- Boutons d'action en bas -->
       <div class="action-row">
@@ -435,6 +484,14 @@ async function triggerInstall() {
     toggleOverlay: document.getElementById('toggleOverlay'),
     voiceSelect: document.getElementById('voice'),
     confetti: document.getElementById('confetti'),
+    pauseBanner: document.getElementById('pauseBanner'),
+    pauseText: document.getElementById('pauseText'),
+    btnResume: document.getElementById('btnResume'),
+    dialog: document.getElementById('dialog'),
+    dialogText: document.getElementById('dialogText'),
+    dialogOk: document.getElementById('dialogOk'),
+    dialogCancel: document.getElementById('dialogCancel'),
+    settings: document.getElementById('settings'),
   };
 
   let state = {
@@ -447,8 +504,16 @@ async function triggerInstall() {
     voiceURI: null,
   };
 
-  let autoTimer = null;
+  // Appli Android : le plugin natif (LotoPlugin.java) repère les appels, garde l'écran allumé et parle.
+  // Dans un navigateur, native vaut null et on se rabat sur ce que le web sait faire.
+  const native = window.Capacitor?.isNativePlatform?.() ? window.Capacitor.registerPlugin('Loto') : null;
+  const webSpeech = 'speechSynthesis' in window;
+  let autoRun = 0;          // change à chaque démarrage/arrêt : une boucle périmée s'arrête d'elle-même
+  let starting = false;
+  let announcing = false;
+  let repeatOnResume = false; // la pause a coupé l'annonce du dernier numéro
   let speechWarmedUp = false;
+  const sleep = (ms) => new Promise(r => setTimeout(r, ms));
   const rand = (min,max) => Math.floor(Math.random()*(max-min+1))+min;
 
   function shuffle(array){
@@ -490,31 +555,45 @@ async function triggerInstall() {
     }catch(e){ /* ignore */ }
   }
 
+  let endWebSpeech = null; // termine l'annonce web en cours
+
+  // Annonce un texte en coupant la précédente. Renvoie true si l'annonce est allée au bout.
   function speak(text){
-    if (!state.sound || !('speechSynthesis' in window)) return;
-
-    function doSpeak(){
-      const utter = new SpeechSynthesisUtterance(text);
-      let voice = null;
-      if (state.voiceURI){
-        voice = speechSynthesis.getVoices().find(v => v.voiceURI === state.voiceURI);
-      }
-      if (!voice){
-        const frVoices = speechSynthesis.getVoices().filter(v => v.lang?.toLowerCase().startsWith('fr'));
-        voice = frVoices[0] || speechSynthesis.getVoices()[0];
-      }
-      if (voice) utter.voice = voice;
-      utter.lang = 'fr-FR';
-      utter.rate = 0.95;
-      speechSynthesis.speak(utter);
+    if (!state.sound) return Promise.resolve(true);
+    // Filet de sécurité : un moteur vocal muet ne doit jamais bloquer le tirage.
+    const timeout = sleep(8000).then(() => true);
+    if (native){
+      const said = native.speak({text, voice: state.voiceURI}).then(r => r.done, () => false);
+      return Promise.race([said, timeout]);
     }
+    return webSpeech ? Promise.race([speakWeb(text), timeout]) : Promise.resolve(true);
+  }
 
-    if (speechSynthesis.speaking || speechSynthesis.pending) {
-      speechSynthesis.cancel();
-      setTimeout(doSpeak, 150);
-    } else {
-      doSpeak();
-    }
+  function speakWeb(text){
+    const busy = speechSynthesis.speaking || speechSynthesis.pending;
+    stopSpeech();
+    return new Promise(resolve => {
+      const timer = setTimeout(() => {
+        const utter = new SpeechSynthesisUtterance(text);
+        const voices = speechSynthesis.getVoices();
+        const voice = voices.find(v => v.voiceURI === state.voiceURI)
+          || voices.find(v => v.lang?.toLowerCase().startsWith('fr'));
+        if (voice) utter.voice = voice;
+        utter.lang = 'fr-FR';
+        utter.rate = 0.95;
+        utter.onend = () => resolve(true);
+        utter.onerror = () => resolve(false);
+        speechSynthesis.speak(utter);
+      }, busy ? 150 : 0);
+      endWebSpeech = () => { clearTimeout(timer); resolve(false); };
+    });
+  }
+
+  function stopSpeech(){
+    if (native){ native.stopSpeech(); return; }
+    if (endWebSpeech) endWebSpeech();
+    endWebSpeech = null;
+    if (webSpeech) speechSynthesis.cancel();
   }
 
   function naturalNumberPhrase(n){
@@ -583,58 +662,86 @@ async function triggerInstall() {
     setTimeout(()=> els.confetti.innerHTML = "", 2000);
   }
 
-  function drawOne(){
-    if (state.drawn.length >= 90){
-      finishDraw();
-      return null;
-    }
+  // Tire un numéro et attend la fin de son annonce.
+  async function drawOne(){
+    if (state.drawn.length >= 90) return finishDraw();
+    hideBanner();
     if (state.order.length === 0){
       state.order = newOrder().filter(n => !state.drawn.includes(n));
     }
     const n = state.order.pop();
     state.drawn.push(n);
+    const last = state.drawn.length === 90;
     save();
     renderBoard();
     updateStats();
     showOverlay(n);
-    speak(naturalNumberPhrase(n));
     flashConfetti(28);
-
-    // Fin ?
-    if (state.drawn.length === 90){
-      finishDraw();
-    }
-    return n;
+    await announce(n);
+    if (last && state.drawn.length === 90) await finishDraw();
   }
 
-  function finishDraw(){
+  let announceId = 0;
+  async function announce(n){
+    const id = ++announceId;
+    announcing = true;
+    const done = await speak(naturalNumberPhrase(n));
+    if (id === announceId) announcing = false;
+    return done;
+  }
+
+  async function finishDraw(){
     stopAuto();
-    speak("Fin du tirage");
     // petite rafale finale
     flashConfetti(80);
     setTimeout(()=> flashConfetti(80), 350);
+    await speak("Fin du tirage");
   }
 
-  function startAuto(){
-    if (state.auto || state.drawn.length >= 90) return;
+  async function startAuto(){
+    if (state.auto || starting || state.drawn.length >= 90) return;
+    starting = true;
+    try{
+      if (native){
+        await askPhonePermission();
+        const res = await native.start();
+        if (!res.started){ showBanner(res.reason); return; }
+        if (document.hidden){ native.stop(); return; }
+      }
+    } finally { starting = false; }
+    hideBanner();
     state.auto = true;
+    keepScreenOn();
     els.btnAuto.setAttribute('aria-pressed','true');
     els.btnAuto.innerHTML = "⏸️<span>Pause</span>";
     els.btnDraw.disabled = true;
-    autoTimer = setInterval(() => {
-      const v = drawOne();
-      if (v === null || state.drawn.length >= 90){ stopAuto(); }
-    }, state.speed);
     save();
+    autoLoop(++autoRun);
+  }
+
+  async function autoLoop(run){
+    if (repeatOnResume && state.drawn.length){
+      repeatOnResume = false;
+      await announce(state.drawn[state.drawn.length-1]);
+    }
+    let since = performance.now();
+    while (run === autoRun){
+      // Petits pas : un changement de vitesse s'applique tout de suite.
+      while (run === autoRun && performance.now() - since < state.speed) await sleep(50);
+      if (run !== autoRun) return;
+      since = performance.now();
+      await drawOne();   // jamais deux annonces à la fois
+    }
   }
 
   function stopAuto(){
+    if (state.auto && native) native.stop();
+    autoRun++;
     state.auto = false;
+    releaseScreen();
     els.btnAuto.setAttribute('aria-pressed','false');
     els.btnAuto.innerHTML = "▶️<span>Auto</span>";
     els.btnDraw.disabled = false;
-    if (autoTimer) clearInterval(autoTimer);
-    autoTimer = null;
     save();
   }
 
@@ -642,14 +749,86 @@ async function triggerInstall() {
     state.auto ? stopAuto() : startAuto();
   }
 
+  // ── Interruptions (appel, veille, autre appli…) ─────────────────────────
+  const PAUSE_TEXT = {
+    call: "📞 Appel détecté — tirage en pause",
+    audio: "⏸️ Tirage en pause — appel ou autre son en cours",
+    background: "⏸️ Tirage en pause",
+  };
+
+  function showBanner(reason){
+    els.pauseText.textContent = PAUSE_TEXT[reason] || PAUSE_TEXT.background;
+    els.pauseBanner.classList.add('show');
+  }
+  function hideBanner(){ els.pauseBanner.classList.remove('show'); }
+
+  // La reprise est toujours manuelle : aucun numéro ne sort sans que quelqu'un écoute.
+  function interrupt(reason){
+    if (!state.auto) return;
+    repeatOnResume = announcing;
+    stopAuto();
+    stopSpeech();
+    showBanner(reason);
+  }
+
+  if (native){
+    native.addListener('interrupted', ({reason}) => interrupt(reason));
+    native.addListener('back', () => {
+      if (els.dialog.open) els.dialog.close();
+      else if (els.overlay.classList.contains('show')) hideOverlay();
+      else native.minimize();
+    });
+  }
+  document.addEventListener('visibilitychange', () => { if (document.hidden) interrupt('background'); });
+
+  // Navigateur seulement : l'appli Android le fait dans LotoPlugin.
+  let wakeLock = null;
+  async function keepScreenOn(){
+    if (native || !navigator.wakeLock) return;
+    try{
+      const lock = await navigator.wakeLock.request('screen');
+      if (state.auto && !wakeLock) wakeLock = lock; else lock.release();
+    }catch(e){ /* refusé (batterie faible…) : le tirage continue */ }
+  }
+  function releaseScreen(){
+    wakeLock?.release();
+    wakeLock = null;
+  }
+
+  async function askPhonePermission(){
+    if (!(await native.needsPhonePermission()).value) return;
+    await ask("Pour mettre le tirage en pause dès que le téléphone sonne, même en vibreur, Android va demander l'accès au téléphone. L'appli ne passe aucun appel et n'enregistre rien.", "Continuer", false);
+    await native.requestPhonePermission();
+  }
+
+  // Question oui/non ; le bouton retour ou Échap vaut « Annuler ».
+  function ask(text, ok, cancellable = true){
+    els.dialogText.textContent = text;
+    els.dialogOk.textContent = ok;
+    els.dialogCancel.hidden = !cancellable;
+    els.dialog.returnValue = '';
+    els.dialog.showModal();
+    return new Promise(resolve => {
+      els.dialog.addEventListener('close', () => resolve(els.dialog.returnValue === 'ok'), {once:true});
+    });
+  }
+
+  async function askReset(){
+    if (els.dialog.open) return;
+    if (state.drawn.length && !await ask(`Effacer les ${state.drawn.length} numéros tirés et recommencer ?`, "Effacer")) return;
+    resetAll();
+  }
+
   function resetAll(){
     stopAuto();
+    stopSpeech();
+    hideBanner();
+    repeatOnResume = false;
     state.order = newOrder();
     state.drawn = [];
     save();
     renderBoard();
     updateStats();
-    els.lastNum.textContent = '—';
     hideOverlay();
   }
 
@@ -662,7 +841,10 @@ async function triggerInstall() {
     if (!speechWarmedUp){ speechWarmedUp = true; warmUpSpeech(); }
     toggleAuto();
   });
-  els.btnReset.addEventListener('click', () => resetAll());
+  els.btnReset.addEventListener('click', askReset);
+  els.btnResume.addEventListener('click', startAuto);
+  els.dialogOk.addEventListener('click', () => els.dialog.close('ok'));
+  els.dialogCancel.addEventListener('click', () => els.dialog.close());
   function updateSpeedLabel(ms){
     const s = (ms/1000).toFixed(1).replace('.0','');
     const el = document.getElementById('speedLabel');
@@ -673,7 +855,6 @@ async function triggerInstall() {
     state.speed = parseInt(e.target.value,10);
     updateSpeedLabel(state.speed);
     save();
-    if (state.auto){ stopAuto(); startAuto(); }
   });
   els.closeOverlay.addEventListener('click', hideOverlay);
   els.overlay.addEventListener('click', (e)=> { if (e.target === els.overlay) hideOverlay(); });
@@ -691,98 +872,68 @@ async function triggerInstall() {
 
   // Clavier
   window.addEventListener('keydown', (e) => {
+    if (els.dialog.open) return;
+    if (e.key === ' ' && e.target.closest?.('button, summary, select')) return; // l'élément réagit déjà
     if (e.key === ' '){ e.preventDefault(); state.auto ? stopAuto() : drawOne(); }
     if (e.key.toLowerCase() === 'a'){ toggleAuto(); }
     if (e.key.toLowerCase() === 's'){ els.toggleSound.click(); }
-    if (e.key.toLowerCase() === 'r'){ resetAll(); }
+    if (e.key.toLowerCase() === 'r'){ askReset(); }
     if (e.key === 'Escape'){ hideOverlay(); }
   });
 
-  // SpeechSynthesis: remplir la liste des voix fr
-  function populateVoices(){
-    const voices = speechSynthesis.getVoices();
-    const frVoices = voices.filter(v => v.lang?.toLowerCase().startsWith('fr'));
-    els.voiceSelect.innerHTML = "";
-    if (frVoices.length === 0){
-      const opt = document.createElement('option');
-      opt.textContent = "Aucune voix FR détectée";
-      opt.value = "";
-      els.voiceSelect.appendChild(opt);
-      els.voiceSelect.disabled = true;
-      return;
+  // Remplir la liste des voix françaises
+  async function listVoices(){
+    if (native){
+      const { voices } = await native.getVoices();
+      return voices
+        .sort((a,b) => a.online - b.online || (b.lang === 'fr-FR') - (a.lang === 'fr-FR') || a.id.localeCompare(b.id))
+        .map((v,i) => ({id: v.id, label: `Voix ${i+1} — ${v.country || v.lang}${v.online ? ' (internet)' : ''}`}));
     }
     // Favoriser une voix "Amélie" si présente
-    frVoices.sort((a,b)=>{
-      const nameA = a.name.toLowerCase(), nameB = b.name.toLowerCase();
-      // pousser "Amélie"/"Amelie" en tête si dispo
-      const score = (s)=> s.includes('amélie') || s.includes('amelie') ? -1 : 0;
-      return score(nameA) - score(nameB);
-    });
-    frVoices.forEach(v=>{
-      const opt = document.createElement('option');
-      opt.value = v.voiceURI;
-      opt.textContent = `${v.name} — ${v.lang}`;
-      els.voiceSelect.appendChild(opt);
-    });
-    // sélectionner l'existante si possible
-    const selected = frVoices.find(v => v.voiceURI === state.voiceURI) || frVoices[0];
-    state.voiceURI = selected.voiceURI;
-    els.voiceSelect.value = state.voiceURI;
-    els.voiceSelect.disabled = false;
+    const score = (v) => /am[ée]lie/i.test(v.name) ? -1 : 0;
+    return speechSynthesis.getVoices()
+      .filter(v => v.lang?.toLowerCase().startsWith('fr'))
+      .sort((a,b) => score(a) - score(b))
+      .map(v => ({id: v.voiceURI, label: `${v.name} — ${v.lang}`}));
   }
-  if ('speechSynthesis' in window){
-    speechSynthesis.onvoiceschanged = populateVoices;
+
+  async function populateVoices(){
+    const voices = await listVoices();
+    els.voiceSelect.innerHTML = "";
+    els.voiceSelect.disabled = voices.length === 0;
+    if (voices.length === 0){
+      els.voiceSelect.add(new Option("Aucune voix FR détectée", ""));
+      return;
+    }
+    voices.forEach(v => els.voiceSelect.add(new Option(v.label, v.id)));
+    // sélectionner l'existante si possible
+    state.voiceURI = (voices.find(v => v.id === state.voiceURI) || voices[0]).id;
+    els.voiceSelect.value = state.voiceURI;
+  }
+
+  if (native || webSpeech){
+    if (!native) speechSynthesis.onvoiceschanged = populateVoices;
     // Certains navigateurs nécessitent un appel pour déclencher le chargement
     setTimeout(populateVoices, 100);
     els.voiceSelect.addEventListener('change', () => {
       state.voiceURI = els.voiceSelect.value || null;
       save();
-      if (state.sound){
-        speak("Voix sélectionnée");
-      }
+      speak("Voix sélectionnée");
     });
   } else {
     els.toggleSound.textContent = "⛔ Non supporté";
     els.toggleSound.disabled = true;
   }
 
-async function warmUpSpeech(){
-  if (!('speechSynthesis' in window)) return;
-  // iOS exige un speechSynthesis.speak() dans un vrai event handler utilisateur
-  // On envoie un espace silencieux pour déverrouiller l'audio
-  const u = new SpeechSynthesisUtterance(' ');
-  u.lang = 'fr-FR';
-  u.volume = 0.01;
-  u.rate = 2;
-  speechSynthesis.speak(u);
-}
-// Appelle warmUpSpeech() à la première interaction utilisateur
-
-
-  // ── Pause automatique lors d'un appel téléphonique ──────────────────────
-  // L'API Page Visibility se déclenche quand l'écran est masqué (appel entrant,
-  // basculement d'app). On met en pause l'auto et on l'indique visuellement.
-  let pausedByCall = false;
-  const callBanner = document.getElementById('callBanner');
-
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) {
-      // L'appli passe en arrière-plan (appel, autre app…)
-      if (state.auto) {
-        stopAuto();
-        pausedByCall = true;
-        speechSynthesis.cancel(); // stopper l'annonce vocale en cours
-      }
-    } else {
-      // Retour au premier plan
-      if (pausedByCall) {
-        callBanner.classList.add('show');
-        pausedByCall = false;
-        // Masquer la bannière après 4 s
-        setTimeout(() => callBanner.classList.remove('show'), 4000);
-      }
-    }
-  });
+  // Navigateur : la voix doit être débloquée par un premier geste de l'utilisateur (iOS notamment).
+  function warmUpSpeech(){
+    if (native || !webSpeech) return;
+    const u = new SpeechSynthesisUtterance(' ');
+    u.lang = 'fr-FR';
+    u.volume = 0.01;
+    u.rate = 2;
+    speechSynthesis.speak(u);
+  }
 
   // Init
   function init(){
@@ -796,7 +947,7 @@ async function warmUpSpeech(){
     els.toggleSound.setAttribute('aria-pressed', String(state.sound));
     els.toggleOverlay.setAttribute('aria-pressed', String(state.overlay));
     updateSpeedLabel(state.speed);
-    renderBoard();
+    els.settings.open = matchMedia('(min-width:981px)').matches;
   }
   init();
 

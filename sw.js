@@ -1,5 +1,5 @@
 // sw.js
-const CACHE_NAME = 'loto-1-90-v1';
+const CACHE_NAME = 'loto-1-90-v5';
 const APP_SHELL = [
   './',
   './index.html',

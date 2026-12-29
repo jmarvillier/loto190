@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Loto 1-90</string>
+    <string name="title_activity_main">Loto 1-90</string>
+    <string name="package_name">fr.loto190.app</string>
+    <string name="custom_url_scheme">fr.loto190.app</string>
+</resources>

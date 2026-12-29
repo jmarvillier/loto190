@@ -1,0 +1,17 @@
+{
+  "name": "loto190",
+  "version": "5.0.0",
+  "private": true,
+  "description": "Loto 1-90 : tirage manuel/auto avec annonce vocale",
+  "scripts": {
+    "sync": "node scripts/build-www.js && cap sync android",
+    "apk": "npm run sync && cd android && ./gradlew assembleRelease"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/core": "^9.2.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.7.2"
+  }
+}

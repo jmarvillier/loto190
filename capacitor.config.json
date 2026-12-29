@@ -1,0 +1,9 @@
+{
+  "appId": "fr.loto190.app",
+  "appName": "Loto 1-90",
+  "webDir": "www",
+  "backgroundColor": "#0e0f1a",
+  "plugins": {
+    "SystemBars": { "style": "DARK" }
+  }
+}
