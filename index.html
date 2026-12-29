@@ -915,6 +915,8 @@ async function triggerInstall() {
     if (!native) speechSynthesis.onvoiceschanged = populateVoices;
     // Certains navigateurs nécessitent un appel pour déclencher le chargement
     setTimeout(populateVoices, 100);
+    // Moteur vocal lent à démarrer : on relit la liste à l'ouverture des paramètres si elle était vide.
+    els.settings.addEventListener('toggle', () => { if (els.settings.open && els.voiceSelect.disabled) populateVoices(); });
     els.voiceSelect.addEventListener('change', () => {
       state.voiceURI = els.voiceSelect.value || null;
       save();

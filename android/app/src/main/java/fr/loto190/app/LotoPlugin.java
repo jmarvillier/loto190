@@ -66,6 +66,7 @@ public class LotoPlugin extends Plugin {
 
     private TextToSpeech tts;
     private boolean ttsReady = false;
+    private int ttsAttempt = 0; // ignore la réponse tardive d'une connexion abandonnée
     private List<Runnable> waitingForTts = new ArrayList<>();
     private final Map<String, PluginCall> speaking = new HashMap<>();
     private int utterance = 0;
@@ -254,7 +255,14 @@ public class LotoPlugin extends Plugin {
 
     private void initTts() {
         ttsReady = false;
-        tts = new TextToSpeech(getContext(), (status) -> main.post(() -> onTtsInit(status)));
+        int attempt = ++ttsAttempt;
+        tts = new TextToSpeech(
+            getContext(),
+            (status) ->
+                main.post(() -> {
+                    if (attempt == ttsAttempt) onTtsInit(status);
+                })
+        );
     }
 
     private void onTtsInit(int status) {
