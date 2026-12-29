@@ -17,6 +17,8 @@ npm run apk
 
 Résultat : `android/app/build/outputs/apk/release/app-release.apk`.
 
+Pour le publier, le copier à la racine sous le nom `loto190.apk` : c'est le fichier du bouton de téléchargement du site.
+
 À chaque nouvelle version, augmenter `versionCode` et `versionName` dans `android/app/build.gradle`.
 
 ## Signature

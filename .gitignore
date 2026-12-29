@@ -5,3 +5,5 @@ www/
 keystore.properties
 *.apk
 *.aab
+# APK public, téléchargé depuis le site
+!/loto190.apk

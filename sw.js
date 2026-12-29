@@ -32,6 +32,7 @@ self.addEventListener('activate', (e) => {
 // - autres => cache first
 self.addEventListener('fetch', (e) => {
   const { request } = e;
+  if (new URL(request.url).pathname.endsWith('.apk')) return; // toujours la dernière version, jamais en cache
   const isHTML = request.headers.get('accept')?.includes('text/html');
 
   if (isHTML) {
