@@ -312,6 +312,8 @@ async function triggerInstall() {
   footer{padding:8px 16px; color:var(--muted); font-size:11px; text-align:center}
   .kbd{padding:2px 6px; border-radius:6px; background: var(--card-2); border:1px solid rgba(255,255,255,.12)}
 
+  .apk-link{color:var(--accent); font-size:13px; font-weight:700; text-align:center; padding:8px}
+
   /* Paramètres repliables */
   .settings > summary{cursor:pointer; padding:8px 2px; list-style:none; user-select:none}
   .settings > summary::-webkit-details-marker{display:none}
@@ -444,6 +446,9 @@ async function triggerInstall() {
         <button id="btnReset" class="btn-action danger" aria-label="Réinitialiser le tirage">↺<span>Reset</span></button>
       </div>
 
+      <!-- Affiché seulement sur le site ouvert depuis Android -->
+      <a id="apkLink" class="apk-link" hidden href="https://github.com/jmarvillier/loto190/releases/latest/download/loto190.apk">📲 Télécharger l'appli Android</a>
+
     </div>
   </section>
 
@@ -492,6 +497,7 @@ async function triggerInstall() {
     dialogOk: document.getElementById('dialogOk'),
     dialogCancel: document.getElementById('dialogCancel'),
     settings: document.getElementById('settings'),
+    apkLink: document.getElementById('apkLink'),
   };
 
   let state = {
@@ -949,6 +955,7 @@ async function triggerInstall() {
     els.toggleSound.setAttribute('aria-pressed', String(state.sound));
     els.toggleOverlay.setAttribute('aria-pressed', String(state.overlay));
     updateSpeedLabel(state.speed);
+    els.apkLink.hidden = !!native || !/Android/.test(navigator.userAgent);
     els.settings.open = matchMedia('(min-width:981px)').matches;
   }
   init();
